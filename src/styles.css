@@ -513,29 +513,39 @@ h1, h2, p { margin: 0; }
   }
 }
 @media (min-width: 800px) and (orientation: landscape) {
-  .game-screen { width: 100%; padding: clamp(16px, 2vw, 32px); }
-  .game-panel {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(260px, 31%, 420px);
-    align-items: center;
-    gap: clamp(16px, 3vw, 36px);
+  .game-screen {
     width: 100%;
-    max-width: 1440px;
-    margin-inline: auto;
+    padding: clamp(6px, 1.5dvh, 18px) clamp(16px, 2vw, 32px);
   }
-  .playfield { padding-bottom: 0; }
+  .game-panel {
+    width: 100%;
+    max-width: 840px;
+    margin-inline: auto;
+    justify-content: center;
+    gap: 8px;
+  }
+  .playfield { flex: 0 0 auto; }
   .board, .is-tutorial .board {
-    width: min(100%, 840px, max(260px, calc((100vh - 210px) * 10 / 7)));
-    margin-top: 12px;
+    width: min(100%, max(245px, calc((100dvh - 360px) * 10 / 7)));
+    margin-top: 8px;
   }
   .tray-area {
-    min-width: 0;
-    padding: 14px;
+    align-self: center;
+    width: min(100%, clamp(320px, 65dvh, 440px));
+    padding: 8px 14px 10px;
     border: 1px solid #86a863;
     border-radius: 12px;
     background: #e4f6c5;
   }
-  .tool-bar { width: 100%; gap: 8px; }
+  .tool-bar { width: 100%; gap: 8px; margin-top: 10px; }
+}
+@media (min-width: 800px) and (max-height: 500px) {
+  .game-panel { gap: 4px; }
+  .board, .is-tutorial .board { width: 225px; margin-top: 4px; }
+  .tray-area { padding-block: 4px 6px; }
+  .aside-area { padding-block: 3px; }
+  .aside-tile { height: 29px; }
+  .tool-bar { margin-top: 7px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .board-tile.restored, .tray-tile.arriving, .match { animation: none; }
