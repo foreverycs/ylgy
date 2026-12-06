@@ -1,5 +1,5 @@
 import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { MouseEvent } from 'react';
+import type { KeyboardEvent, MouseEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BOARD_HEIGHT, BOARD_WIDTH, TILE_HEIGHT, TILE_WIDTH, TRAY_SIZE, canPick, canUseTool, isUncovered, pickTile, startGame, tileNames, useTool } from './game.ts';
 import type { Kind, Level, Tile, Tool } from './game.ts';
@@ -37,6 +37,43 @@ const toolNames: Record<Tool, string> = { aside: '移出三张', undo: '撤回',
 const toolButtons = ['aside', 'undo', 'shuffle'] as const;
 const toolIcons = { aside: asideIcon, undo: undoIcon, shuffle: shuffleIcon };
 const toolFeedback = { aside: '已移出三张牌', shuffle: '剩余牌堆已洗牌', revive: '已复活，腾出三格' } as const;
+const selectableTile = 'button[data-tile-id]:not(:disabled)';
+
+type Point = { x: number; y: number };
+
+const arrowDirections: Partial<Record<string, Point>> = {
+  ArrowLeft: { x: -1, y: 0 },
+  ArrowRight: { x: 1, y: 0 },
+  ArrowUp: { x: 0, y: -1 },
+  ArrowDown: { x: 0, y: 1 },
+};
+
+function tileCenter(button: HTMLButtonElement): Point {
+  const { left, top, width, height } = button.getBoundingClientRect();
+  return { x: left + width / 2, y: top + height / 2 };
+}
+
+function nearestTile(buttons: NodeListOf<HTMLButtonElement>, origin: Point, direction?: Point) {
+  let nearest: HTMLButtonElement | undefined;
+  let bestDistance = Infinity;
+  for (const button of buttons) {
+    const { x, y } = tileCenter(button);
+    const dx = x - origin.x;
+    const dy = y - origin.y;
+    let distance = Math.hypot(dx, dy);
+    if (direction) {
+      const forward = dx * direction.x + dy * direction.y;
+      if (forward <= 1) continue;
+      const sideways = Math.abs(dx * direction.y + dy * direction.x);
+      distance = forward + 2 * sideways;
+    }
+    if (distance < bestDistance) {
+      nearest = button;
+      bestDistance = distance;
+    }
+  }
+  return nearest;
+}
 
 const favicon = document.createElement('link');
 favicon.rel = 'icon';
@@ -71,6 +108,7 @@ function Rules({ challenge }: { challenge: boolean }) {
         <li>点击没有被遮挡的牌，把它放进卡槽。</li>
         <li>凑齐三张相同的牌就会消除。</li>
         <li>清空牌堆即可过关。消除后仍满七格就失败。</li>
+        <li>键盘可用方向键切换可选牌，按 Enter 或空格出牌。</li>
         {challenge && <>
           <li>中央主牌最深。两边的保留牌可以留到后面配对，底部盲堆一次只露出顶牌。</li>
           <li>移出、撤回、洗牌各用一次。满槽时可以复活一次，移出的牌都要取回消除。</li>
@@ -88,7 +126,7 @@ function App() {
   const menuRef = useRef<HTMLDialogElement>(null);
   const resultDialogRef = useRef<HTMLDialogElement>(null);
   const resultRef = useRef<HTMLButtonElement>(null);
-  const restoreBoardFocus = useRef(false);
+  const restoreBoardFocus = useRef<boolean | Point>(false);
   const lastSeed = useRef<number | null>(null);
   const levelId = game.level.id;
   const seed = game.level.id === 1 ? undefined : game.level.seed;
@@ -130,15 +168,16 @@ function App() {
       return;
     }
     if (dialog?.open) dialog.close();
-    if (restoreBoardFocus.current) {
-      const target = game.lastMove?.type === 'undo'
-        ? `[data-tile-id="${game.lastMove.tile.id}"]`
-        : '.board-tile:not(:disabled)';
-      const firstCard = panelRef.current?.querySelector<HTMLButtonElement>('[data-tile-id]:not(:disabled)');
-      const card = panelRef.current?.querySelector<HTMLButtonElement>(target) ?? firstCard;
-      card?.focus({ preventScroll: true });
-      restoreBoardFocus.current = false;
-    }
+    const focus = restoreBoardFocus.current;
+    restoreBoardFocus.current = false;
+    if (!focus || !panelRef.current) return;
+
+    const cards = panelRef.current.querySelectorAll<HTMLButtonElement>(selectableTile);
+    const restored = game.lastMove?.type === 'undo'
+      ? panelRef.current.querySelector<HTMLButtonElement>(`${selectableTile}[data-tile-id="${game.lastMove.tile.id}"]`)
+      : null;
+    const nearby = typeof focus === 'object' ? nearestTile(cards, focus) : undefined;
+    (restored ?? nearby ?? cards[0])?.focus();
   }, [game]);
 
   function openLevel(level: Level, focusBoard = false) {
@@ -167,8 +206,19 @@ function App() {
   }
 
   function selectTile(event: MouseEvent<HTMLButtonElement>, id: string) {
-    restoreBoardFocus.current = event.detail === 0;
+    restoreBoardFocus.current = event.detail === 0 && tileCenter(event.currentTarget);
     setGame(current => current.level === game.level ? pickTile(current, id) : current);
+  }
+
+  function moveTileFocus(event: KeyboardEvent<HTMLElement>) {
+    const direction = arrowDirections[event.key];
+    if (!direction || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const button = event.target;
+    if (!(button instanceof HTMLButtonElement) || !button.matches(selectableTile)) return;
+
+    event.preventDefault();
+    const cards = event.currentTarget.querySelectorAll<HTMLButtonElement>(selectableTile);
+    nearestTile(cards, tileCenter(button), direction)?.focus();
   }
 
   function applyTool(event: MouseEvent<HTMLButtonElement>, tool: Tool) {
@@ -180,8 +230,10 @@ function App() {
   function renderBoardTile(tile: Tile) {
     const pile = tile.blindPile;
     const blind = pile !== undefined;
-    if (blind && !isUncovered(game, tile.id)) return null;
+    const uncovered = isUncovered(game, tile.id);
+    if (blind && !uncovered) return null;
     const classes = ['tile', 'board-tile'];
+    if (!uncovered) classes.push('covered');
     if (tile.reserve) classes.push('reserve-tile');
     if (blind) classes.push('blind-tile');
     if (restoredTile?.id === tile.id) classes.push('restored');
@@ -190,7 +242,7 @@ function App() {
       <button type="button" className={classes.join(' ')}
         key={`${seed ?? 'tutorial'}-${tile.id}`} data-tile-id={tile.id}
         aria-label={blind ? `盲牌堆 ${pile + 1}，${tileNames[tile.kind]}，剩余 ${depth} 张` : tileNames[tile.kind]}
-        disabled={!canPick(game, tile.id)}
+        disabled={!uncovered || game.status !== 'playing'}
         onClick={event => selectTile(event, tile.id)}
         style={{
           left: `${100 * tile.x / BOARD_WIDTH}%`,
@@ -230,7 +282,7 @@ function App() {
         </button>
       </header>
 
-      <section className="game-panel" ref={panelRef} aria-label="游戏">
+      <section className="game-panel" ref={panelRef} aria-label="游戏" onKeyDown={moveTileFocus}>
         <div className="playfield">
           <div className="board-hud">
             <span className="count">剩余 <strong>{remaining}</strong> 张</span>
@@ -243,6 +295,9 @@ function App() {
           {levelId === 1 && game.status === 'playing' && (
             <p className="tutorial-hint"><TileArt kind="s" /> {tutorialHint}</p>
           )}
+        </div>
+
+        <section className={game.tray.length >= 6 ? 'tray-area tray-warning' : 'tray-area'} aria-label="收集槽">
           {game.aside.length > 0 && (
             <div className="aside-area" role="group" aria-label="暂存牌">
               <span>暂存</span>
@@ -255,9 +310,6 @@ function App() {
               ))}
             </div>
           )}
-        </div>
-
-        <section className={game.tray.length >= 6 ? 'tray-area tray-warning' : 'tray-area'} aria-label="收集槽">
           <div className="tray-caption">
             <span className="tray-status" aria-live="polite" aria-atomic="true">
               {lastSlot ? <span className="slot-alert">只剩 1 格</span>
