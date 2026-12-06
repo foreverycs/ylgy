@@ -4,6 +4,7 @@
   background: #192b21;
   font-synthesis: none;
   --grass: #c6f795;
+  --grass-pattern: url("./art/grass.png");
   --ink: #233721;
   --dark-green: #283e28;
   --wood-edge: #674324;
@@ -30,7 +31,7 @@ h1, h2, p { margin: 0; }
     max(15px, env(safe-area-inset-bottom)) max(clamp(10px, 3vw, 15px), env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
-  background: var(--grass) url("./art/grass.png") center 9px / 100% auto repeat-y;
+  background: var(--grass) var(--grass-pattern) center 9px / 100% auto repeat-y;
   box-shadow: 0 0 0 1px #adc78326, 0 0 64px #0d1e1770;
 }
 
@@ -502,32 +503,29 @@ h1, h2, p { margin: 0; }
   .tool { min-height: 50px; }
   .tool img { width: 29px; height: 29px; }
 }
-@media (min-width: 800px) and (orientation: landscape) {
+@media (hover: hover) and (pointer: fine), (min-width: 800px) and (orientation: landscape) {
   body {
-    display: grid;
-    min-height: 100vh;
-    place-items: center;
+    background: var(--grass) var(--grass-pattern) center top / 460px auto repeat;
   }
-  #root { width: 100%; }
   .game-screen {
-    width: min(calc(100% - 32px), 1080px);
-    min-height: min(720px, calc(100vh - 32px));
-    margin: 16px auto;
-    padding: clamp(16px, 2vw, 26px);
-    border-radius: 14px;
-    background-position: center top;
-    background-size: 460px auto;
-    background-repeat: repeat;
+    background: transparent;
+    box-shadow: none;
   }
+}
+@media (min-width: 800px) and (orientation: landscape) {
+  .game-screen { width: 100%; padding: clamp(16px, 2vw, 32px); }
   .game-panel {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(260px, 31%);
+    grid-template-columns: minmax(0, 1fr) clamp(260px, 31%, 420px);
     align-items: center;
     gap: clamp(16px, 3vw, 36px);
+    width: 100%;
+    max-width: 1440px;
+    margin-inline: auto;
   }
   .playfield { padding-bottom: 0; }
   .board, .is-tutorial .board {
-    width: min(100%, 600px, max(260px, calc((100vh - 210px) * 10 / 7)));
+    width: min(100%, 840px, max(260px, calc((100vh - 210px) * 10 / 7)));
     margin-top: 12px;
   }
   .tray-area {
